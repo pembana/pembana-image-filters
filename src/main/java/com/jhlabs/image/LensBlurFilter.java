@@ -24,6 +24,8 @@
  */
 package com.jhlabs.image;
 
+import java.awt.AlphaComposite;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 
 import com.jhlabs.math.FFT;
@@ -36,6 +38,8 @@ import com.jhlabs.math.FFT;
  */
 public class LensBlurFilter extends AbstractBufferedImageOp {
 
+	private static final int MAX_RADIUS = 127;
+
 	private float radius = 10;
 	private float bloom = 2;
 	private float bloomThreshold = 192;
@@ -44,9 +48,13 @@ public class LensBlurFilter extends AbstractBufferedImageOp {
 
 	/**
 	 * Set the radius of the kernel, and hence the amount of blur.
-	 * @param radius the radius of the blur in pixels.
+	 * @param radius the radius in pixels, from 0 to 127 inclusive
+	 * @throws IllegalArgumentException if the radius is outside the supported range
 	 */
 	public void setRadius(float radius) {
+		if (!Float.isFinite(radius) || radius < 0 || radius > MAX_RADIUS) {
+			throw new IllegalArgumentException("Lens blur radius must be between 0 and 127");
+		}
 		this.radius = radius;
 	}
 
@@ -92,17 +100,25 @@ public class LensBlurFilter extends AbstractBufferedImageOp {
 		int log2rows = 0;
 		int log2cols = 0;
 		int iradius = (int) Math.ceil(this.radius);
-		int tileWidth = 128;
-		int tileHeight = tileWidth;
-
-		int adjustedWidth = width + iradius * 2;
-		int adjustedHeight = height + iradius * 2;
-
-		tileWidth = (iradius < 32) ? Math.min(128, width + 2 * iradius) : Math.min(256, width + 2 * iradius);
-		tileHeight = (iradius < 32) ? Math.min(128, height + 2 * iradius) : Math.min(256, height + 2 * iradius);
+		int overlap = 2 * iradius;
+		// On large images, let at least half of each full tile contribute to the output.
+		int outputTileSize = Math.max(64, overlap);
+		int tileWidth = overlap + Math.min(width, outputTileSize);
+		int tileHeight = overlap + Math.min(height, outputTileSize);
 
 		if (dst == null) {
 			dst = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+		}
+		if (iradius == 0) {
+			Graphics2D g = dst.createGraphics();
+			try {
+				g.setComposite(AlphaComposite.Src);
+				g.drawImage(src, 0, 0, null);
+			}
+			finally {
+				g.dispose();
+			}
+			return dst;
 		}
 
 		while (rows < tileHeight) {
@@ -116,8 +132,8 @@ public class LensBlurFilter extends AbstractBufferedImageOp {
 		int w = cols;
 		int h = rows;
 
-		tileWidth = w;
-		tileHeight = h; //FIXME-tileWidth, w, and cols are always all the same
+		int stepX = w - overlap;
+		int stepY = h - overlap;
 
 		FFT fft = new FFT(Math.max(log2rows, log2cols));
 
@@ -170,15 +186,14 @@ public class LensBlurFilter extends AbstractBufferedImageOp {
 
 		fft.transform2D(mask[0], mask[1], w, h, true);
 
-		for (int tileY = -iradius; tileY < height; tileY += tileHeight - 2 * iradius) {
-			for (int tileX = -iradius; tileX < width; tileX += tileWidth - 2 * iradius) {
-//                System.out.println("Tile: "+tileX+" "+tileY+" "+tileWidth+" "+tileHeight);
+		for (int outputY = 0; outputY < height; outputY += Math.min(stepY, height - outputY)) {
+			for (int outputX = 0; outputX < width; outputX += Math.min(stepX, width - outputX)) {
 
 				// Clip the tile to the image bounds
-				int tx = tileX;
-				int ty = tileY;
-				int tw = tileWidth;
-				int th = tileHeight;
+				int tx = outputX - iradius;
+				int ty = outputY - iradius;
+				int tw = w;
+				int th = h;
 				int fx = 0;
 				int fy = 0;
 				if (tx < 0) {
@@ -191,42 +206,16 @@ public class LensBlurFilter extends AbstractBufferedImageOp {
 					fy -= ty;
 					ty = 0;
 				}
-				if (tx + tw > width) {
-					tw = width - tx;
-				}
-				if (ty + th > height) {
-					th = height - ty;
-				}
+				tw = Math.min(tw, width - tx);
+				th = Math.min(th, height - ty);
 				src.getRGB(tx, ty, tw, th, rgb, fy * w + fx, w);
 
 				// Create a float array from the pixels. Any pixels off the edge of the source image get duplicated from the edge.
 				i = 0;
 				for (int y = 0; y < h; y++) {
-					int imageY = y + tileY;
-					int j;
-					if (imageY < 0) {
-						j = fy;
-					}
-					else if (imageY > height) {
-						j = fy + th - 1;
-					}
-					else {
-						j = y;
-					}
-					j *= w;
+					int j = ImageMath.clamp(y, fy, fy + th - 1) * w;
 					for (int x = 0; x < w; x++) {
-						int imageX = x + tileX;
-						int k;
-						if (imageX < 0) {
-							k = fx;
-						}
-						else if (imageX > width) {
-							k = fx + tw - 1;
-						}
-						else {
-							k = x;
-						}
-						k += j;
+						int k = j + ImageMath.clamp(x, fx, fx + tw - 1);
 
 						ar[0][i] = ((rgb[k] >> 24) & 0xff);
 						float r = ((rgb[k] >> 16) & 0xff);
@@ -252,7 +241,6 @@ public class LensBlurFilter extends AbstractBufferedImageOp {
 						gb[1][i] = b;
 
 						i++;
-						k++;
 					}
 				}
 
@@ -284,16 +272,16 @@ public class LensBlurFilter extends AbstractBufferedImageOp {
 				fft.transform2D(gb[0], gb[1], cols, rows, false);
 
 				// Convert back to RGB pixels, with quadrant remapping
-				int row_flip = w >> 1;
-				int col_flip = h >> 1;
+				int rowFlip = h >> 1;
+				int colFlip = w >> 1;
 				int index = 0;
 
 				//FIXME-don't bother converting pixels off image edges
-				for (int y = 0; y < w; y++) {
-					int ym = y ^ row_flip;
+				for (int y = 0; y < h; y++) {
+					int ym = y ^ rowFlip;
 					int yi = ym * cols;
 					for (int x = 0; x < w; x++) {
-						int xm = yi + (x ^ col_flip);
+						int xm = yi + (x ^ colFlip);
 						int a = (int) ar[0][xm];
 						int r = (int) ar[1][xm];
 						int g = (int) gb[0][xm];
@@ -315,17 +303,9 @@ public class LensBlurFilter extends AbstractBufferedImageOp {
 				}
 
 				// Clip to the output image
-				tx = tileX + iradius;
-				ty = tileY + iradius;
-				tw = tileWidth - 2 * iradius;
-				th = tileHeight - 2 * iradius;
-				if (tx + tw > width) {
-					tw = width - tx;
-				}
-				if (ty + th > height) {
-					th = height - ty;
-				}
-				dst.setRGB(tx, ty, tw, th, rgb, iradius * w + iradius, w);
+				tw = Math.min(stepX, width - outputX);
+				th = Math.min(stepY, height - outputY);
+				dst.setRGB(outputX, outputY, tw, th, rgb, iradius * w + iradius, w);
 			}
 		}
 		return dst;
