@@ -35,6 +35,8 @@ import java.awt.image.BufferedImage;
  */
 public class BoxBlurFilter extends AbstractBufferedImageOp {
 
+	private static final int MAX_DIVIDE_TABLE_ENTRIES = 16 * 1024;
+
 	private int hRadius;
 	private int vRadius;
 	private int iterations = 1;
@@ -52,9 +54,13 @@ public class BoxBlurFilter extends AbstractBufferedImageOp {
 		int[] outPixels = new int[width * height];
 		getRGB(src, 0, 0, width, height, inPixels);
 
-		for (int i = 0; i < this.iterations; i++) {
-			blur(inPixels, outPixels, width, height, this.hRadius);
-			blur(outPixels, inPixels, height, width, this.vRadius);
+		if (this.iterations > 0) {
+			int[] horizontalTable = createDivideTable(this.hRadius);
+			int[] verticalTable = (this.hRadius == this.vRadius) ? horizontalTable : createDivideTable(this.vRadius);
+			for (int i = 0; i < this.iterations; i++) {
+				blur(inPixels, outPixels, width, height, this.hRadius, horizontalTable);
+				blur(outPixels, inPixels, height, width, this.vRadius, verticalTable);
+			}
 		}
 
 		setRGB(dst, 0, 0, width, height, inPixels);
@@ -62,42 +68,55 @@ public class BoxBlurFilter extends AbstractBufferedImageOp {
 	}
 
 	public static void blur(int[] in, int[] out, int width, int height, int radius) {
-		int widthMinus1 = width - 1;
-		int tableSize = 2 * radius + 1;
-		int[] divide = new int[256 * tableSize];
+		blur(in, out, width, height, radius, createDivideTable(radius));
+	}
 
-		for (int i = 0; i < 256 * tableSize; i++) {
-			divide[i] = i / tableSize;
+	private static int[] createDivideTable(int radius) {
+		checkRadius(radius);
+		long window = 2L * radius + 1;
+		if (window * 256 > MAX_DIVIDE_TABLE_ENTRIES) {
+			return null;
 		}
+		int[] table = new int[(int) window * 256];
+		for (int i = 0; i < table.length; i++) {
+			table[i] = i / (int) window;
+		}
+		return table;
+	}
 
+	private static void blur(int[] in, int[] out, int width, int height, int radius, int[] divide) {
+		long window = 2L * radius + 1;
+		int last = width - 1;
+		int right = Math.min(radius, last);
+		long leftWeight = (long) radius + 1;
+		long rightWeight = radius - right;
 		int inIndex = 0;
 
 		for (int y = 0; y < height; y++) {
-			int outIndex = y;
-			int ta = 0;
-			int tr = 0;
-			int tg = 0;
-			int tb = 0;
-
-			for (int i = -radius; i <= radius; i++) {
-				int rgb = in[inIndex + ImageMath.clamp(i, 0, width - 1)];
+			int firstPixel = in[inIndex];
+			int lastPixel = in[inIndex + last];
+			long ta = (firstPixel >>> 24) * leftWeight + (lastPixel >>> 24) * rightWeight;
+			long tr = ((firstPixel >> 16) & 0xff) * leftWeight + ((lastPixel >> 16) & 0xff) * rightWeight;
+			long tg = ((firstPixel >> 8) & 0xff) * leftWeight + ((lastPixel >> 8) & 0xff) * rightWeight;
+			long tb = (firstPixel & 0xff) * leftWeight + (lastPixel & 0xff) * rightWeight;
+			for (int i = 1; i <= right; i++) {
+				int rgb = in[inIndex + i];
 				ta += (rgb >> 24) & 0xff;
 				tr += (rgb >> 16) & 0xff;
 				tg += (rgb >> 8) & 0xff;
 				tb += rgb & 0xff;
 			}
 
+			int outIndex = y;
 			for (int x = 0; x < width; x++) {
-				out[outIndex] = (divide[ta] << 24) | (divide[tr] << 16) | (divide[tg] << 8) | divide[tb];
-
-				int i1 = x + radius + 1;
-				if (i1 > widthMinus1) {
-					i1 = widthMinus1;
+				if (divide == null) {
+					out[outIndex] = (int) (ta / window) << 24 | (int) (tr / window) << 16 | (int) (tg / window) << 8 | (int) (tb / window);
 				}
-				int i2 = x - radius;
-				if (i2 < 0) {
-					i2 = 0;
+				else {
+					out[outIndex] = divide[(int) ta] << 24 | divide[(int) tr] << 16 | divide[(int) tg] << 8 | divide[(int) tb];
 				}
+				int i1 = (int) Math.min((long) x + radius + 1, last);
+				int i2 = Math.max(x - radius, 0);
 				int rgb1 = in[inIndex + i1];
 				int rgb2 = in[inIndex + i2];
 
@@ -112,6 +131,7 @@ public class BoxBlurFilter extends AbstractBufferedImageOp {
 	}
 
 	public void setHRadius(int hRadius) {
+		checkRadius(hRadius);
 		this.hRadius = hRadius;
 	}
 
@@ -120,6 +140,7 @@ public class BoxBlurFilter extends AbstractBufferedImageOp {
 	}
 
 	public void setVRadius(int vRadius) {
+		checkRadius(vRadius);
 		this.vRadius = vRadius;
 	}
 
@@ -128,12 +149,19 @@ public class BoxBlurFilter extends AbstractBufferedImageOp {
 	}
 
 	public void setRadius(int radius) {
+		checkRadius(radius);
 		this.hRadius = radius;
 		this.vRadius = radius;
 	}
 
 	public int getRadius() {
 		return this.hRadius;
+	}
+
+	private static void checkRadius(int radius) {
+		if (radius < 0) {
+			throw new IllegalArgumentException("Box blur radius must be nonnegative");
+		}
 	}
 
 	public void setIterations(int iterations) {
