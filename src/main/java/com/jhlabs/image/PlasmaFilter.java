@@ -109,8 +109,11 @@ public class PlasmaFilter extends WholeImageFilter implements java.io.Serializab
 	}
 
 	private boolean doPixel(int x1, int y1, int x2, int y2, int[] pixels, int stride, int depth, int scale) {
-		int mx;
-		int my;
+		if (x1 == x2 && y1 == y2) {
+			return false;
+		}
+		int mx = x1 + (x2 - x1) / 2;
+		int my = y1 + (y2 - y1) / 2;
 
 		if (depth == 0) {
 			int ml;
@@ -126,13 +129,6 @@ public class PlasmaFilter extends WholeImageFilter implements java.io.Serializab
 			int br = getPixel(x2, y2, pixels, stride);
 
 			float amount = (256.0f / (2.0f * scale)) * this.turbulence;
-
-			mx = (x1 + x2) / 2;
-			my = (y1 + y2) / 2;
-
-			if (mx == x1 && mx == x2 && my == y1 && my == y2) {
-				return true;
-			}
 
 			if (mx != x1 || mx != x2) {
 				ml = average(tl, bl);
@@ -171,12 +167,20 @@ public class PlasmaFilter extends WholeImageFilter implements java.io.Serializab
 			return x2 - x1 >= 3 || y2 - y1 >= 3;
 		}
 
-		mx = (x1 + x2) / 2;
-		my = (y1 + y2) / 2;
-
-		doPixel(x1, y1, mx, my, pixels, stride, depth - 1, scale + 1);
-		doPixel(x1, my, mx, y2, pixels, stride, depth - 1, scale + 1);
-		doPixel(mx, y1, x2, my, pixels, stride, depth - 1, scale + 1);
+		if (mx > x1 && my > y1) {
+			doPixel(x1, y1, mx, my, pixels, stride, depth - 1, scale + 1);
+			doPixel(x1, my, mx, y2, pixels, stride, depth - 1, scale + 1);
+			doPixel(mx, y1, x2, my, pixels, stride, depth - 1, scale + 1);
+		}
+		else if (mx > x1) {
+			doPixel(x1, y1, mx, y2, pixels, stride, depth - 1, scale + 1);
+		}
+		else if (my > y1) {
+			doPixel(x1, y1, x2, my, pixels, stride, depth - 1, scale + 1);
+		}
+		else {
+			return false;
+		}
 		return doPixel(mx, my, x2, y2, pixels, stride, depth - 1, scale + 1);
 	}
 
