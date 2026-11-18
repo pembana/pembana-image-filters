@@ -24,10 +24,12 @@
  */
 package com.jhlabs.image;
 
+import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.awt.image.ColorModel;
 
 /**
  * A filter which crops an image to a given rectangle.
@@ -86,18 +88,35 @@ public class CropFilter extends AbstractBufferedImageOp {
 	}
 
 	@Override
-	public BufferedImage filter(BufferedImage src, BufferedImage dst) {
-		int w = src.getWidth();
-		int h = src.getHeight();
+	public Rectangle2D getBounds2D(BufferedImage src) {
+		return new Rectangle(0, 0, this.width, this.height);
+	}
 
+	@Override
+	public BufferedImage filter(BufferedImage src, BufferedImage dst) {
 		if (dst == null) {
-			ColorModel dstCM = src.getColorModel();
-			dst = new BufferedImage(dstCM, dstCM.createCompatibleWritableRaster(this.width, this.height), dstCM.isAlphaPremultiplied(), null);
+			dst = createCompatibleDestImage(src, null);
+		}
+		else if (dst.getWidth() != this.width || dst.getHeight() != this.height) {
+			throw new IllegalArgumentException("Destination dimensions must match the crop dimensions");
+		}
+		else if (src.getRaster().getDataBuffer() == dst.getRaster().getDataBuffer()) {
+			src = new BufferedImage(src.getColorModel(), src.copyData(src.getRaster().createCompatibleWritableRaster()),
+					src.isAlphaPremultiplied(), null);
 		}
 
 		Graphics2D g = dst.createGraphics();
-		g.drawRenderedImage(src, AffineTransform.getTranslateInstance(-this.x, -this.y));
-		g.dispose();
+		try {
+			if (this.x < 0 || this.y < 0 || (long) this.x + this.width > src.getWidth() || (long) this.y + this.height > src.getHeight()) {
+				g.setComposite(AlphaComposite.Clear);
+				g.fillRect(0, 0, this.width, this.height);
+			}
+			g.setComposite(AlphaComposite.Src);
+			g.drawRenderedImage(src, AffineTransform.getTranslateInstance(-(double) this.x, -(double) this.y));
+		}
+		finally {
+			g.dispose();
+		}
 
 		return dst;
 	}

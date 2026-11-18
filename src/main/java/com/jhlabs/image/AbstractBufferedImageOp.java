@@ -45,7 +45,8 @@ public abstract class AbstractBufferedImageOp implements BufferedImageOp, Clonea
 		if (dstCM == null) {
 			dstCM = src.getColorModel();
 		}
-		return new BufferedImage(dstCM, dstCM.createCompatibleWritableRaster(src.getWidth(), src.getHeight()), dstCM.isAlphaPremultiplied(), null);
+		Rectangle bounds = getBounds2D(src).getBounds();
+		return new BufferedImage(dstCM, dstCM.createCompatibleWritableRaster(bounds.width, bounds.height), dstCM.isAlphaPremultiplied(), null);
 	}
 
 	@Override
