@@ -4,10 +4,13 @@
 
 package com.jhlabs.image;
 
-import java.awt.Graphics2D;
-import java.awt.Image;
+import java.awt.Rectangle;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.AreaAveragingScaleFilter;
 import java.awt.image.BufferedImage;
-import java.awt.image.ColorModel;
+import java.awt.image.FilteredImageSource;
+import java.awt.image.ImagingOpException;
+import java.awt.image.PixelGrabber;
 
 /**
  * Scales an image using the area-averaging algorithm, which can't be done with {@link java.awt.image.AffineTransformOp}.
@@ -25,25 +28,36 @@ public class ScaleFilter extends AbstractBufferedImageOp {
 	}
 
 	public ScaleFilter(int width, int height) {
+		if (width <= 0 || height <= 0) {
+			throw new IllegalArgumentException("Scale dimensions must be positive");
+		}
 		this.width = width;
 		this.height = height;
 	}
 
 	@Override
+	public Rectangle2D getBounds2D(BufferedImage src) {
+		return new Rectangle(0, 0, this.width, this.height);
+	}
+
+	@Override
 	public BufferedImage filter(BufferedImage src, BufferedImage dst) {
-		int w = src.getWidth();
-		int h = src.getHeight();
-
-		if (dst == null) {
-			ColorModel dstCM = src.getColorModel();
-			dst = new BufferedImage(dstCM, dstCM.createCompatibleWritableRaster(w, h), dstCM.isAlphaPremultiplied(), null);
+		int[] pixels = new int[Math.multiplyExact(this.width, this.height)];
+		FilteredImageSource scaled = new FilteredImageSource(src.getSource(), new AreaAveragingScaleFilter(this.width, this.height));
+		PixelGrabber grabber = new PixelGrabber(scaled, 0, 0, this.width, this.height, pixels, 0, this.width);
+		try {
+			if (!grabber.grabPixels()) {
+				throw new ImagingOpException("Unable to read scaled pixels");
+			}
 		}
-
-		Image scaleImage = src.getScaledInstance(w, h, Image.SCALE_AREA_AVERAGING);
-		Graphics2D g = dst.createGraphics();
-		g.drawImage(src, 0, 0, this.width, this.height, null);
-		g.dispose();
-
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("Interrupted while scaling image", ex);
+		}
+		if (dst == null) {
+			dst = createCompatibleDestImage(src, null);
+		}
+		dst.setRGB(0, 0, Math.min(this.width, dst.getWidth()), Math.min(this.height, dst.getHeight()), pixels, 0, this.width);
 		return dst;
 	}
 
