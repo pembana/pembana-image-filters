@@ -49,6 +49,8 @@ public class OffsetFilter extends TransformFilter implements java.io.Serializabl
 	private int height;
 	private int xOffset;
 	private int yOffset;
+	private transient int wrappedXOffset;
+	private transient int wrappedYOffset;
 	private boolean wrap;
 
 	public OffsetFilter() {
@@ -87,22 +89,24 @@ public class OffsetFilter extends TransformFilter implements java.io.Serializabl
 
 	@Override
 	protected void transformInverse(int x, int y, float[] out) {
-		out[0] = (x + this.width - this.xOffset) % this.width;
-		out[1] = (y + this.height - this.yOffset) % this.height;
+		if (this.wrap || this.edgeAction == WRAP) {
+			int sourceX = x - this.wrappedXOffset;
+			int sourceY = y - this.wrappedYOffset;
+			out[0] = (sourceX < 0) ? sourceX + this.width : sourceX;
+			out[1] = (sourceY < 0) ? sourceY + this.height : sourceY;
+		}
+		else {
+			out[0] = (long) x - this.xOffset;
+			out[1] = (long) y - this.yOffset;
+		}
 	}
 
 	@Override
 	protected int[] filterPixels(int width, int height, int[] inPixels, Rectangle transformedSpace) {
 		this.width = width;
 		this.height = height;
-		while (this.xOffset < 0) {
-			this.xOffset += width;
-		}
-		while (this.yOffset < 0) {
-			this.yOffset += height;
-		}
-		this.xOffset %= width;
-		this.yOffset %= height;
+		this.wrappedXOffset = Math.floorMod(this.xOffset, width);
+		this.wrappedYOffset = Math.floorMod(this.yOffset, height);
 		return super.filterPixels(width, height, inPixels, transformedSpace);
 	}
 
