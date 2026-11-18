@@ -116,45 +116,32 @@ public class MotionBlurOp extends AbstractBufferedImageOp {
 		return new Point2D.Float(this.centreX, this.centreY);
 	}
 
-	private int log2(int n) {
-		int m = 1;
-		int log2n = 0;
-
-		while (m < n) {
-			m *= 2;
-			log2n++;
-		}
-		return log2n;
-	}
-
 	@Override
 	public BufferedImage filter(BufferedImage src, BufferedImage dst) {
+		float cx = (float) src.getWidth() * this.centreX;
+		float cy = (float) src.getHeight() * this.centreY;
+		float imageRadius = (float) Math.hypot(cx, cy);
+		float maxDistance = this.distance + Math.abs(this.rotation * imageRadius) + this.zoom * imageRadius;
+		if (!Float.isFinite(maxDistance) || !Float.isFinite(this.angle)) {
+			throw new IllegalArgumentException("Motion blur distance and angle must be finite");
+		}
 		if (dst == null) {
 			dst = createCompatibleDestImage(src, null);
 		}
-		BufferedImage tsrc = src;
-		float cx = (float) src.getWidth() * this.centreX;
-		float cy = (float) src.getHeight() * this.centreY;
-		float imageRadius = (float) Math.sqrt(cx * cx + cy * cy);
-		float translateX = (float) (this.distance * Math.cos(this.angle));
-		float translateY = (float) (this.distance * -Math.sin(this.angle));
-		float scale = this.zoom;
-		float rotate = this.rotation;
-		float maxDistance = this.distance + Math.abs(this.rotation * imageRadius) + this.zoom * imageRadius;
-		int steps = log2((int) maxDistance);
-
-		translateX /= maxDistance;
-		translateY /= maxDistance;
-		scale /= maxDistance;
-		rotate /= maxDistance;
-
-		if (steps == 0) {
+		int distancePixels = (int) maxDistance;
+		if (distancePixels <= 1) {
 			Graphics2D g = dst.createGraphics();
 			g.drawRenderedImage(src, null);
 			g.dispose();
 			return dst;
 		}
 
+		int steps = Integer.SIZE - Integer.numberOfLeadingZeros(distancePixels - 1);
+		float translateX = (float) (this.distance * Math.cos(this.angle)) / maxDistance;
+		float translateY = (float) (this.distance * -Math.sin(this.angle)) / maxDistance;
+		float scale = this.zoom / maxDistance;
+		float rotate = this.rotation / maxDistance;
+		BufferedImage tsrc = src;
 		BufferedImage tmp = createCompatibleDestImage(src, null);
 		for (int i = 0; i < steps; i++) {
 			Graphics2D g = tmp.createGraphics();
