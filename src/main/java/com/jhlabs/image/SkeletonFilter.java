@@ -5,6 +5,7 @@
 package com.jhlabs.image;
 
 import java.awt.Rectangle;
+import java.util.Arrays;
 
 // Based on an algorithm by Zhang and Suen (CACM, March 1984, 236-239).
 public class SkeletonFilter extends BinaryFilter {
@@ -35,12 +36,12 @@ public class SkeletonFilter extends BinaryFilter {
 	@Override
 	protected int[] filterPixels(int width, int height, int[] inPixels, Rectangle transformedSpace) {
 		int[] outPixels = new int[width * height];
-
-		int count = 0;
+		if (this.iterations <= 0) {
+			return outPixels;
+		}
 		int black = 0xff000000;
-		int white = 0xffffffff;
 		for (int i = 0; i < this.iterations; i++) {
-			count = 0;
+			int count = 0;
 			for (int pass = 0; pass < 2; pass++) {
 				for (int y = 1; y < height - 1; y++) {
 					int offset = y * width + 1;
@@ -100,16 +101,28 @@ public class SkeletonFilter extends BinaryFilter {
 						outPixels[offset++] = pixel;
 					}
 				}
-				if (pass == 0) {
-					inPixels = outPixels;
-					outPixels = new int[width * height];
+				if (i == 0 && pass == 0) {
+					// The first pass reads the source border. Subsequent passes use a transparent border.
+					clearBorder(inPixels, width, height);
 				}
+				int[] previous = inPixels;
+				inPixels = outPixels;
+				outPixels = previous;
 			}
 			if (count == 0) {
 				break;
 			}
 		}
-		return outPixels;
+		return inPixels;
+	}
+
+	private static void clearBorder(int[] pixels, int width, int height) {
+		Arrays.fill(pixels, 0, width, 0);
+		Arrays.fill(pixels, pixels.length - width, pixels.length, 0);
+		for (int y = 1; y < height - 1; y++) {
+			pixels[y * width] = 0;
+			pixels[(y + 1) * width - 1] = 0;
+		}
 	}
 
 	@Override

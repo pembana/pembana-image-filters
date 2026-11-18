@@ -29,11 +29,35 @@ import java.awt.image.BufferedImage;
 import com.hillert.image.filters.support.ImageTestUtils;
 import com.jhlabs.image.GaussianFilter;
 import com.jhlabs.image.SkeletonFilter;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Gunnar Hillert
  */
 public class SkeletonFilterTests {
+
+	@Test
+	void multipleIterationsUseTheCompletedSecondPass() {
+		int size = 9;
+		BufferedImage source = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+		for (int y = 0; y < size; y++) {
+			for (int x = 0; x < size; x++) {
+				boolean inside = x >= 2 && x <= 6 && y >= 2 && y <= 6;
+				source.setRGB(x, y, inside ? 0xff000000 : 0xffffffff);
+			}
+		}
+		SkeletonFilter filter = new SkeletonFilter();
+		BufferedImage first = filter.filter(source, null);
+		int[] expected = filter.filter(first, null).getRGB(0, 0, size, size, null, 0, size);
+		filter.setIterations(2);
+		BufferedImage result = filter.filter(source, null);
+		assertThat(result.getRGB(0, 0, size, size, null, 0, size)).containsExactly(expected);
+		assertThat(expected).isNotEqualTo(first.getRGB(0, 0, size, size, null, 0, size));
+		assertThat(result.getRGB(0, 0)).isZero();
+		assertThat(source.getRGB(0, 0)).isEqualTo(0xffffffff);
+	}
 
 	/**
 	 * Entry point for the program, which demonstrates the application of a {@link GaussianFilter} on an image and
