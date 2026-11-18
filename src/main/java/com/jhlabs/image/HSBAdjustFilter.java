@@ -35,6 +35,7 @@ import java.awt.Color;
 public class HSBAdjustFilter extends PointFilter {
 
 	private float hFactor;
+	private float hueShift;
 	private float sFactor;
 	private float bFactor;
 	private final float[] hsb = new float[3];
@@ -44,14 +45,22 @@ public class HSBAdjustFilter extends PointFilter {
 	}
 
 	public HSBAdjustFilter(float r, float g, float b) {
-		this.hFactor = r;
+		updateHueShift(r);
 		this.sFactor = g;
 		this.bFactor = b;
 		this.canFilterIndexColorModel = true;
 	}
 
 	public void setHFactor(float hFactor) {
+		updateHueShift(hFactor);
+	}
+
+	private void updateHueShift(float hFactor) {
+		if (!Float.isFinite(hFactor)) {
+			throw new IllegalArgumentException("Hue adjustment must be finite");
+		}
 		this.hFactor = hFactor;
+		this.hueShift = hFactor % 1.0f;
 	}
 
 	public float getHFactor() {
@@ -81,10 +90,7 @@ public class HSBAdjustFilter extends PointFilter {
 		int g = (rgb >> 8) & 0xff;
 		int b = rgb & 0xff;
 		Color.RGBtoHSB(r, g, b, this.hsb);
-		this.hsb[0] += this.hFactor;
-		while (this.hsb[0] < 0) {
-			this.hsb[0] += Math.PI * 2;
-		}
+		this.hsb[0] += this.hueShift;
 		this.hsb[1] += this.sFactor;
 		if (this.hsb[1] < 0) {
 			this.hsb[1] = 0;
