@@ -49,10 +49,10 @@ public class ArrayColormap implements Colormap, Cloneable, java.io.Serializable 
 	/**
 	 * Construct a colormap with the given map.
 	 *
-	 * @param map the array of ARGB colors
+	 * @param map an array containing at least 256 ARGB colors
 	 */
 	public ArrayColormap(int[] map) {
-		this.map = map;
+		this.map = validatedMap(map);
 	}
 
 	@Override
@@ -67,8 +67,19 @@ public class ArrayColormap implements Colormap, Cloneable, java.io.Serializable 
 		return null;
 	}
 
+	/**
+	 * Replace the colormap entries.
+	 * @param map an array containing at least 256 ARGB colors
+	 */
 	public void setMap(int[] map) {
-		this.map = map;
+		this.map = validatedMap(map);
+	}
+
+	private static int[] validatedMap(int[] map) {
+		if (map == null || map.length < 256) {
+			throw new IllegalArgumentException("Colormap must contain at least 256 colors");
+		}
+		return map;
 	}
 
 	public int[] getMap() {

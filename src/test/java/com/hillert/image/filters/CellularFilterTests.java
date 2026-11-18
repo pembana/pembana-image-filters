@@ -25,12 +25,16 @@
 package com.hillert.image.filters;
 
 import java.awt.image.BufferedImage;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.hillert.image.filters.support.ImageTestUtils;
+import com.jhlabs.image.ArrayColormap;
 import com.jhlabs.image.CellularFilter;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Integration-style tests that verify the {@link CellularFilter}.
@@ -73,6 +77,38 @@ public class CellularFilterTests {
 
 	private static int alpha(final int argb) {
 		return (argb >>> 24) & 0xff;
+	}
+
+	@Test
+	void propagatesTheFirstColormapFailure() {
+		AtomicInteger calls = new AtomicInteger();
+		IllegalStateException failure = new IllegalStateException("Color lookup failed");
+		this.filter.setColormap((value) -> {
+			calls.incrementAndGet();
+			throw failure;
+		});
+		BufferedImage source = new BufferedImage(4, 3, BufferedImage.TYPE_INT_ARGB);
+		assertThatThrownBy(() -> this.filter.filter(source, null)).isSameAs(failure);
+		assertThat(calls.get()).isEqualTo(1);
+	}
+
+	@Test
+	void validatesThePaletteAtConfigurationTimeAndKeepsThePreviousMapOnFailure() {
+		assertThatIllegalArgumentException().isThrownBy(() -> new ArrayColormap(new int[255]));
+		int[] colors = new int[256];
+		colors[255] = 0xff5599cc;
+		ArrayColormap colormap = new ArrayColormap(colors);
+		assertThatIllegalArgumentException().isThrownBy(() -> colormap.setMap(null));
+		assertThat(colormap.getColor(1.0f)).isEqualTo(0xff5599cc);
+	}
+
+	@Test
+	void supportsGrayscaleRenderingWithoutAColormap() {
+		this.filter.setColormap(null);
+		this.filter.setAmount(0);
+		BufferedImage source = new BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB);
+		assertThat(this.filter.filter(source, null).getRGB(0, 0, 2, 1, null, 0, 2))
+				.containsExactly(0xff000000, 0xff000000);
 	}
 
 	/**

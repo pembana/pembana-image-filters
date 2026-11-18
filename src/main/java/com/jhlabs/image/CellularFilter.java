@@ -501,44 +501,29 @@ public class CellularFilter extends WholeImageFilter implements Function2D, Muta
 	}
 
 	public int getPixel(int x, int y, int[] inPixels, int width, int height) {
-		try {
-			float nx = this.m00 * x + this.m01 * y;
-			float ny = this.m10 * x + this.m11 * y;
-			nx /= this.scale;
-			ny /= this.scale * this.stretch;
-			nx += 1000;
-			ny += 1000;    // Reduce artifacts around 0,0
-			float f = (this.turbulence == 1.0f) ? evaluate(nx, ny) : turbulence2(nx, ny, this.turbulence);
-			// Normalize to 0..1
-			//		f = (f-min)/(max-min);
-			f *= 2;
-			f *= this.amount;
-			int a = 0xff000000;
-			int v;
-			if (this.colormap != null) {
-				v = this.colormap.getColor(f);
-				if (this.useColor) {
-					int srcx = ImageMath.clamp((int) ((this.results[0].x - 1000) * this.scale), 0, width - 1);
-					int srcy = ImageMath.clamp((int) ((this.results[0].y - 1000) * this.scale), 0, height - 1);
-					v = inPixels[srcy * width + srcx];
-					f = (this.results[1].distance - this.results[0].distance) / (this.results[1].distance + this.results[0].distance);
-					f = ImageMath.smoothStep(this.coefficients[1], this.coefficients[0], f);
-					v = ImageMath.mixColors(f, 0xff000000, v);
-				}
-				return v;
+		float nx = this.m00 * x + this.m01 * y;
+		float ny = this.m10 * x + this.m11 * y;
+		nx /= this.scale;
+		ny /= this.scale * this.stretch;
+		nx += 1000;
+		ny += 1000;    // Reduce artifacts around 0,0
+		float f = (this.turbulence == 1.0f) ? evaluate(nx, ny) : turbulence2(nx, ny, this.turbulence);
+		f *= 2;
+		f *= this.amount;
+		if (this.colormap != null) {
+			int v = this.colormap.getColor(f);
+			if (this.useColor) {
+				int srcx = ImageMath.clamp((int) ((this.results[0].x - 1000) * this.scale), 0, width - 1);
+				int srcy = ImageMath.clamp((int) ((this.results[0].y - 1000) * this.scale), 0, height - 1);
+				v = inPixels[srcy * width + srcx];
+				f = (this.results[1].distance - this.results[0].distance) / (this.results[1].distance + this.results[0].distance);
+				f = ImageMath.smoothStep(this.coefficients[1], this.coefficients[0], f);
+				v = ImageMath.mixColors(f, 0xff000000, v);
 			}
-			else {
-				v = PixelUtils.clamp((int) (f * 255));
-				int r = v << 16;
-				int g = v << 8;
-				int b = v;
-				return a | r | g | b;
-			}
+			return v;
 		}
-		catch (Exception ex) {
-			ex.printStackTrace();
-			return 0;
-		}
+		int v = PixelUtils.clamp((int) (f * 255));
+		return 0xff000000 | (v << 16) | (v << 8) | v;
 	}
 
 	@Override
