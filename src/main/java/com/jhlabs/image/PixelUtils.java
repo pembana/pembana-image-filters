@@ -222,8 +222,7 @@ public class PixelUtils {
 		return Math.abs(r1 - r2) <= tolerance && Math.abs(g1 - g2) <= tolerance && Math.abs(b1 - b2) <= tolerance;
 	}
 
-	private static final float[] hsb1 = new float[3]; //FIXME-not thread safe
-	private static final float[] hsb2 = new float[3]; //FIXME-not thread safe
+	private static final ThreadLocal<float[][]> HSB_BUFFERS = ThreadLocal.withInitial(() -> new float[2][3]);
 
 	// Return rgb1 painted onto rgb2
 	public static int combinePixels(int rgb1, int rgb2, int op) {
@@ -296,8 +295,9 @@ public class PixelUtils {
 			case SATURATION:
 			case VALUE:
 			case COLOR:
-				Color.RGBtoHSB(r1, g1, b1, hsb1);
-				Color.RGBtoHSB(r2, g2, b2, hsb2);
+				float[][] buffers = HSB_BUFFERS.get();
+				float[] hsb1 = Color.RGBtoHSB(r1, g1, b1, buffers[0]);
+				float[] hsb2 = Color.RGBtoHSB(r2, g2, b2, buffers[1]);
 				switch (op) {
 					case HUE:
 						hsb2[0] = hsb1[0];
