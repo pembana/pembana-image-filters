@@ -27,8 +27,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check-ref:
+    name: Require main for Maven publication
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - run: test "$GITHUB_REF" = refs/heads/main
+
   prepare:
     name: Prepare signed release and snapshot commits
+    needs: check-ref
     if: inputs.release-version != '' || inputs.next-snapshot-version != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -38,9 +46,6 @@ jobs:
       tag: ${{ steps.prepare.outputs.tag }}
       revision: ${{ steps.prepare.outputs.revision }}
     steps:
-      - name: Require the main branch
-        run: test "$GITHUB_REF" = refs/heads/main
-
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
@@ -111,8 +116,8 @@ jobs:
 
   compatibility:
     name: Verify release compatibility
-    needs: prepare
-    if: "!cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')"
+    needs: [check-ref, prepare]
+    if: "!cancelled() && needs.check-ref.result == 'success' && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')"
     uses: ./.github/workflows/maven.yml
     with:
       release-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
@@ -121,8 +126,8 @@ jobs:
 
   publication:
     name: Stage Maven artifacts with JReleaser
-    needs: [prepare, compatibility]
-    if: "!cancelled() && needs.compatibility.result == 'success'"
+    needs: [check-ref, prepare, compatibility]
+    if: "!cancelled() && needs.check-ref.result == 'success' && needs.compatibility.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: maven-central

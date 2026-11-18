@@ -14,7 +14,10 @@ destination from the project version.
 
 Verify ownership of `com.pembana.imaging` in Central Portal and create a publishing
 token authorized for that namespace. In GitHub, create the `maven-central`
-environment and give it the same five secrets as Pembana Search.
+environment. Under **Deployment branches and tags**, choose **Selected branches
+and tags** and add a branch rule for the exact name `main`. This restricts access
+to release credentials even if a workflow on another branch is modified.
+Store the following five secrets in this environment.
 
 | Secret | Value |
 | --- | --- |
@@ -35,7 +38,7 @@ rules must allow it to advance `main` and create the release tag.
 
 ## Artifact-only publication
 
-Open **Actions → Maven publication → Run workflow** on the intended revision.
+Open **Actions → Maven publication → Run workflow** and select `main`.
 Leave both version fields blank and keep **dry-run** enabled. The workflow
 runs Maven CI, stages the artifacts, and prepares the signed deployment. Review
 the reports, then dispatch the same revision with **dry-run** unchecked to
