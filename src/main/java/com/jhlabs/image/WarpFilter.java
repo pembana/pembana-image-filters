@@ -96,27 +96,27 @@ public class WarpFilter extends WholeImageFilter {
 
 	@Override
 	protected void transformSpace(Rectangle r) {
-		r.width *= this.frames;
+		r.width = Math.multiplyExact(r.width, this.frames);
 	}
 
 	@Override
 	protected int[] filterPixels(int width, int height, int[] inPixels, Rectangle transformedSpace) {
-		int[] outPixels = new int[width * height];
-
+		int[] frame = new int[width * height];
 		if (this.frames <= 1) {
-			this.sourceGrid.warp(inPixels, width, height, this.sourceGrid, this.destGrid, outPixels);
-//			setRGB.setRGB(0, 0, width, height, outPixels);
+			this.sourceGrid.warp(inPixels, width, height, this.sourceGrid, this.destGrid, frame);
+			return frame;
 		}
-		else {
-			WarpGrid newGrid = new WarpGrid(this.sourceGrid.getRows(), this.sourceGrid.getCols(), width, height);
-			for (int i = 0; i < this.frames; i++) {
-				float t = (float) i / (this.frames - 1);
-				this.sourceGrid.lerp(t, this.destGrid, newGrid);
-				this.sourceGrid.warp(inPixels, width, height, this.sourceGrid, newGrid, outPixels);
-//				setRGB(i*width, 0, width, height, outPixels);
+		int[] strip = new int[transformedSpace.width * height];
+		WarpGrid newGrid = new WarpGrid(this.sourceGrid.getRows(), this.sourceGrid.getCols(), width, height);
+		for (int i = 0; i < this.frames; i++) {
+			float t = (float) i / (this.frames - 1);
+			this.sourceGrid.lerp(t, this.destGrid, newGrid);
+			this.sourceGrid.warp(inPixels, width, height, this.sourceGrid, newGrid, frame);
+			for (int y = 0; y < height; y++) {
+				System.arraycopy(frame, y * width, strip, y * transformedSpace.width + i * width, width);
 			}
 		}
-		return outPixels;
+		return strip;
 	}
 
 	public int[] getPixels(Image image, int width, int height) {
