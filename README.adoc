@@ -19,7 +19,9 @@ http://www.jhlabs.com/ip/filters/download.html[Jerry Huxtable’s JHLabs filters
 
 == Getting Started
 
-Build from source with JDK 21 or later using `./mvnw clean verify`. The library targets Java 17.
+Build from source with JDK 21 or later using `./mvnw clean verify`.
+If you build without the wrapper, use Maven 3.9.0 or later.
+The library targets Java 17.
 
 === Upgrading from 1.0.0-M1
 
